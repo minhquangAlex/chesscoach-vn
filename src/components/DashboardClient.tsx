@@ -13,7 +13,20 @@ import {
   X,
   GitCompare,
   ExternalLink,
+  CheckCircle2,
+  Swords,
 } from "lucide-react";
+
+interface TrainingTaskItem {
+  id: string;
+  title: string;
+  description: string;
+  drillText: string;
+  category: string;
+  eloTierKey: string;
+  isCompleted: boolean;
+  createdAt: string;
+}
 
 interface RadarAxisSnapshot {
   key: string;
@@ -66,9 +79,13 @@ function formatDelta(val: number, suffix = "") {
 export function DashboardClient({
   user,
   initialReports,
+  initialTasks = [],
+  puzzleStats = { total: 0, solved: 0 },
 }: {
   user: DashboardUser;
   initialReports: SavedReportItem[];
+  initialTasks?: TrainingTaskItem[];
+  puzzleStats?: { total: number; solved: number };
 }) {
   const router = useRouter();
   const [name, setName] = useState(user.name);
@@ -86,6 +103,7 @@ export function DashboardClient({
   const [error, setError] = useState<string | null>(null);
 
   const [reports, setReports] = useState<SavedReportItem[]>(initialReports);
+  const [tasks, setTasks] = useState<TrainingTaskItem[]>(initialTasks);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [activeSnapshot, setActiveSnapshot] = useState<SavedReportItem | null>(
     null
@@ -119,6 +137,42 @@ export function DashboardClient({
       setError("Lỗi kết nối máy chủ.");
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function handleToggleTask(task: TrainingTaskItem) {
+    const nextVal = !task.isCompleted;
+    setTasks((prev) =>
+      prev.map((t) => (t.id === task.id ? { ...t, isCompleted: nextVal } : t))
+    );
+    try {
+      const res = await fetch(`/api/tasks/${encodeURIComponent(task.id)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ isCompleted: nextVal }),
+      });
+      if (!res.ok) {
+        setTasks((prev) =>
+          prev.map((t) =>
+            t.id === task.id ? { ...t, isCompleted: task.isCompleted } : t
+          )
+        );
+      }
+    } catch {
+      setTasks((prev) =>
+        prev.map((t) =>
+          t.id === task.id ? { ...t, isCompleted: task.isCompleted } : t
+        )
+      );
+    }
+  }
+
+  async function handleDeleteTask(id: string) {
+    const res = await fetch(`/api/tasks/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    });
+    if (res.ok) {
+      setTasks((prev) => prev.filter((t) => t.id !== id));
     }
   }
 
@@ -195,6 +249,127 @@ export function DashboardClient({
           )}
         </div>
       </div>
+
+      {/* Training Progress & Blunder Trainer Row */}
+      <section className="grid gap-5 lg:grid-cols-[minmax(0,1.4fr)_minmax(280px,0.6fr)]">
+        <div className="card-surface p-5">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <CheckCircle2 className="h-5 w-5 text-chess-bright" />
+              <h2 className="text-lg font-extrabold">
+                Nhiệm vụ luyện tập cá nhân
+              </h2>
+            </div>
+            {tasks.length > 0 && (
+              <span className="rounded-full bg-chess-green/15 px-2.5 py-0.5 text-xs font-bold text-chess-bright">
+                {tasks.filter((t) => t.isCompleted).length}/{tasks.length} hoàn thành
+              </span>
+            )}
+          </div>
+
+          {tasks.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-slate-400/20 bg-base/50 p-5 text-xs text-slate-400">
+              Chưa có nhiệm vụ nào. Hãy phân tích một tài khoản ở trang{" "}
+              <Link href="/" className="text-chess-bright underline">
+                Phân tích
+              </Link>{" "}
+              rồi bấm{" "}
+              <strong className="text-slate-200">
+                &ldquo;Đưa vào Bảng học tập&rdquo;
+              </strong>{" "}
+              ở phần Lộ trình bứt phá Elo!
+            </div>
+          ) : (
+            <div className="space-y-2.5">
+              <div className="h-2 w-full overflow-hidden rounded-full bg-base">
+                <div
+                  className="h-full rounded-full bg-gradient-to-r from-chess-green to-chess-bright transition-all"
+                  style={{
+                    width: `${Math.round(
+                      (tasks.filter((t) => t.isCompleted).length /
+                        tasks.length) *
+                        100
+                    )}%`,
+                  }}
+                />
+              </div>
+
+              {tasks.map((task) => (
+                <div
+                  key={task.id}
+                  className={`flex items-start gap-3 rounded-xl border p-3 transition ${
+                    task.isCompleted
+                      ? "border-chess-win/20 bg-chess-win/5 opacity-80"
+                      : "border-slate-400/15 bg-elevated"
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={task.isCompleted}
+                    onChange={() => handleToggleTask(task)}
+                    className="mt-1 h-4 w-4 cursor-pointer accent-chess-green"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span
+                        className={`text-xs font-bold ${
+                          task.isCompleted
+                            ? "text-slate-400 line-through"
+                            : "text-white"
+                        }`}
+                      >
+                        {task.title}
+                      </span>
+                      <span className="rounded bg-base px-1.5 py-0.5 text-[10px] font-semibold text-chess-gold">
+                        {task.category}
+                      </span>
+                    </div>
+                    <p className="mt-0.5 text-[11px] text-slate-400">
+                      {task.drillText}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteTask(task.id)}
+                    className="rounded p-1 text-slate-400 hover:bg-chess-loss/15 hover:text-chess-loss"
+                    title="Xóa nhiệm vụ"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="card-surface flex flex-col justify-between border-chess-green/30 bg-gradient-to-br from-elevated to-[#152119] p-5">
+          <div>
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-chess-green/15 text-chess-bright">
+              <Swords className="h-5 w-5" />
+            </div>
+            <h2 className="mt-3 text-lg font-extrabold text-white">
+              Blunder Trainer
+            </h2>
+            <p className="mt-1 text-xs text-slate-300">
+              Luyện kéo quân sửa sai trực tiếp trên chính các nước đi Blunder từ
+              ván thua của bạn.
+            </p>
+            <div className="mt-4 flex items-baseline gap-2">
+              <span className="text-3xl font-extrabold text-chess-bright">
+                {puzzleStats.solved}
+              </span>
+              <span className="text-sm text-slate-400">
+                / {puzzleStats.total} bài đã giải
+              </span>
+            </div>
+          </div>
+
+          <Link href="/trainer" className="btn-chess mt-5 w-full">
+            Mở Blunder Trainer
+            <ArrowRight className="h-4 w-4" />
+          </Link>
+        </div>
+      </section>
 
       {/* Profile Settings */}
       <section className="card-surface p-5 sm:p-6">

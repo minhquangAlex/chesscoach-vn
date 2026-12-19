@@ -15,6 +15,7 @@ import {
   Play,
   X,
   Loader2,
+  BookmarkPlus,
 } from "lucide-react";
 import type { NormalizedGame } from "@/lib/chess/types";
 import {
@@ -60,9 +61,13 @@ const QUALITY_BADGE: Record<
 
 export function InteractiveBoardModal({
   game,
+  isAuthenticated = false,
+  eloTierKey = "developing",
   onClose,
 }: {
   game: NormalizedGame;
+  isAuthenticated?: boolean;
+  eloTierKey?: string;
   onClose: () => void;
 }) {
   const [orientation, setOrientation] = useState<"white" | "black">(game.color);
@@ -77,6 +82,8 @@ export function InteractiveBoardModal({
   const [scanning, setScanning] = useState(false);
   const [scanProgress, setScanProgress] = useState(0);
   const scanCancelRef = useRef(false);
+  const [savingPuzzles, setSavingPuzzles] = useState(false);
+  const [puzzleSaveMsg, setPuzzleSaveMsg] = useState<string | null>(null);
 
   const engineRef = useRef<StockfishClient | null>(null);
 
@@ -263,6 +270,99 @@ export function InteractiveBoardModal({
       reviewedMoves: playerCount,
     };
   }, [evalCache, game.color, parsed.steps]);
+
+  const handleSaveBlunders = useCallback(async () => {
+    if (!isAuthenticated) return;
+    const playerColorChar = game.color === "white" ? "w" : "b";
+    const candidates = parsed.steps
+      .filter((step) => {
+        if (step.color !== playerColorChar) return false;
+        const q = moveQualities.map[step.ply];
+        const before = evalCache[step.ply - 1];
+        return q && q.cpLoss >= 150 && before?.bestMove && before.bestMove.length >= 4;
+      })
+      .sort((a, b) => (moveQualities.map[b.ply]?.cpLoss ?? 0) - (moveQualities.map[a.ply]?.cpLoss ?? 0))
+      .slice(0, 5);
+
+    if (candidates.length === 0) {
+      setPuzzleSaveMsg("Chưa phát hiện Blunder rõ rệt (≥150 cp) để tạo bài tập.");
+      return;
+    }
+
+    const puzzles = [];
+    for (const step of candidates) {
+      const fenBefore = step.ply === 1 ? parsed.startFen : parsed.steps[step.ply - 2].fen;
+      const beforeEval = evalCache[step.ply - 1];
+      const bestUci = beforeEval?.bestMove || "";
+      if (!bestUci || bestUci === `${step.from}${step.to}`) continue;
+
+      let bestSan = bestUci;
+      try {
+        const tmp = new Chess(fenBefore);
+        const mv = tmp.move({
+          from: bestUci.slice(0, 2),
+          to: bestUci.slice(2, 4),
+          promotion: bestUci.length > 4 ? bestUci[4] : undefined,
+        });
+        if (mv) bestSan = mv.san;
+      } catch {
+        continue;
+      }
+
+      puzzles.push({
+        platform: game.platform,
+        sourceGameUrl: game.url,
+        openingName: game.opening,
+        fen: fenBefore,
+        playedMoveUci: `${step.from}${step.to}`,
+        playedMoveSan: step.san,
+        bestMoveUci: bestUci,
+        bestMoveSan: bestSan,
+        cpLoss: moveQualities.map[step.ply].cpLoss,
+        moveNumber: Math.ceil(step.ply / 2),
+        side: step.color,
+        eloTierKey,
+      });
+    }
+
+    if (puzzles.length === 0) {
+      setPuzzleSaveMsg("Không tạo được bài tập hợp lệ từ kết quả quét này.");
+      return;
+    }
+
+    setSavingPuzzles(true);
+    setPuzzleSaveMsg(null);
+    try {
+      const res = await fetch("/api/puzzles", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ puzzles }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setPuzzleSaveMsg(json.error || "Không thể lưu bài tập.");
+      } else {
+        setPuzzleSaveMsg(
+          `Đã lưu ${json.savedCount} bài tập vào mục Luyện tập!`
+        );
+      }
+    } catch {
+      setPuzzleSaveMsg("Lỗi kết nối khi lưu bài tập.");
+    } finally {
+      setSavingPuzzles(false);
+    }
+  }, [
+    eloTierKey,
+    evalCache,
+    game.color,
+    game.opening,
+    game.platform,
+    game.url,
+    isAuthenticated,
+    moveQualities.map,
+    parsed.startFen,
+    parsed.steps,
+  ]);
 
   // Group moves into pairs for readable move list
   const movePairs = useMemo(() => {
@@ -541,32 +641,55 @@ export function InteractiveBoardModal({
               )}
 
               {moveQualities.reviewedMoves > 0 && (
-                <div className="mt-3 grid grid-cols-4 gap-1.5 text-center text-[10px]">
-                  <div className="rounded-lg bg-base p-1.5">
-                    <div className="text-slate-400">ACPL</div>
-                    <div className="text-sm font-extrabold text-white">
-                      {moveQualities.acpl ?? "—"}
+                <>
+                  <div className="mt-3 grid grid-cols-4 gap-1.5 text-center text-[10px]">
+                    <div className="rounded-lg bg-base p-1.5">
+                      <div className="text-slate-400">ACPL</div>
+                      <div className="text-sm font-extrabold text-white">
+                        {moveQualities.acpl ?? "—"}
+                      </div>
+                    </div>
+                    <div className="rounded-lg bg-red-500/10 p-1.5">
+                      <div className="text-red-300">Blunder</div>
+                      <div className="text-sm font-extrabold text-red-300">
+                        {moveQualities.blunders}
+                      </div>
+                    </div>
+                    <div className="rounded-lg bg-orange-500/10 p-1.5">
+                      <div className="text-orange-300">Mistake</div>
+                      <div className="text-sm font-extrabold text-orange-300">
+                        {moveQualities.mistakes}
+                      </div>
+                    </div>
+                    <div className="rounded-lg bg-amber-400/10 p-1.5">
+                      <div className="text-amber-300">Inacc.</div>
+                      <div className="text-sm font-extrabold text-amber-300">
+                        {moveQualities.inaccuracies}
+                      </div>
                     </div>
                   </div>
-                  <div className="rounded-lg bg-red-500/10 p-1.5">
-                    <div className="text-red-300">Blunder</div>
-                    <div className="text-sm font-extrabold text-red-300">
-                      {moveQualities.blunders}
+
+                  {isAuthenticated && (moveQualities.blunders > 0 || moveQualities.mistakes > 0) && (
+                    <div className="mt-2.5">
+                      <button
+                        type="button"
+                        onClick={handleSaveBlunders}
+                        disabled={savingPuzzles || scanning}
+                        className="btn-ghost w-full border-chess-green/40 py-1.5 text-[11px] text-chess-bright hover:bg-chess-green/15"
+                      >
+                        <BookmarkPlus className="h-3.5 w-3.5" />
+                        {savingPuzzles
+                          ? "Đang lưu bài tập..."
+                          : "Lưu nước sai thành bài tập (Blunder Trainer)"}
+                      </button>
+                      {puzzleSaveMsg && (
+                        <p className="mt-1 text-center text-[10px] font-semibold text-chess-bright">
+                          {puzzleSaveMsg}
+                        </p>
+                      )}
                     </div>
-                  </div>
-                  <div className="rounded-lg bg-orange-500/10 p-1.5">
-                    <div className="text-orange-300">Mistake</div>
-                    <div className="text-sm font-extrabold text-orange-300">
-                      {moveQualities.mistakes}
-                    </div>
-                  </div>
-                  <div className="rounded-lg bg-amber-400/10 p-1.5">
-                    <div className="text-amber-300">Inacc.</div>
-                    <div className="text-sm font-extrabold text-amber-300">
-                      {moveQualities.inaccuracies}
-                    </div>
-                  </div>
-                </div>
+                  )}
+                </>
               )}
             </div>
 

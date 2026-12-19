@@ -32,29 +32,52 @@ export default async function DashboardPage() {
     createdAt: string;
   }> = [];
 
+  let tasks: Array<{
+    id: string;
+    title: string;
+    description: string;
+    drillText: string;
+    category: string;
+    eloTierKey: string;
+    isCompleted: boolean;
+    createdAt: string;
+  }> = [];
+
+  let puzzleStats = { total: 0, solved: 0 };
+
   try {
-    const dbReports = await prisma.analysisReport.findMany({
-      where: { userId: user.id },
-      orderBy: { createdAt: "desc" },
-      take: 30,
-      select: {
-        id: true,
-        platform: true,
-        chessComUsername: true,
-        timeClass: true,
-        monthsCount: true,
-        ratedOnly: true,
-        representativeElo: true,
-        eloTierKey: true,
-        eloTierLabel: true,
-        totalGames: true,
-        winRate: true,
-        avgAccuracy: true,
-        archetypeTitle: true,
-        summaryJson: true,
-        createdAt: true,
-      },
-    });
+    const [dbReports, dbTasks, totalPuzzles, solvedPuzzles] = await Promise.all([
+      prisma.analysisReport.findMany({
+        where: { userId: user.id },
+        orderBy: { createdAt: "desc" },
+        take: 30,
+        select: {
+          id: true,
+          platform: true,
+          chessComUsername: true,
+          timeClass: true,
+          monthsCount: true,
+          ratedOnly: true,
+          representativeElo: true,
+          eloTierKey: true,
+          eloTierLabel: true,
+          totalGames: true,
+          winRate: true,
+          avgAccuracy: true,
+          archetypeTitle: true,
+          summaryJson: true,
+          createdAt: true,
+        },
+      }),
+      prisma.trainingTask.findMany({
+        where: { userId: user.id },
+        orderBy: [{ isCompleted: "asc" }, { createdAt: "desc" }],
+        take: 30,
+      }),
+      prisma.blunderPuzzle.count({ where: { userId: user.id } }),
+      prisma.blunderPuzzle.count({ where: { userId: user.id, solved: true } }),
+    ]);
+
     reports = dbReports.map((r) => ({
       ...r,
       summaryJson:
@@ -63,8 +86,22 @@ export default async function DashboardPage() {
           : {},
       createdAt: r.createdAt.toISOString(),
     }));
+
+    tasks = dbTasks.map((t) => ({
+      id: t.id,
+      title: t.title,
+      description: t.description,
+      drillText: t.drillText,
+      category: t.category,
+      eloTierKey: t.eloTierKey,
+      isCompleted: t.isCompleted,
+      createdAt: t.createdAt.toISOString(),
+    }));
+
+    puzzleStats = { total: totalPuzzles, solved: solvedPuzzles };
   } catch {
     reports = [];
+    tasks = [];
   }
 
   return (
@@ -79,6 +116,8 @@ export default async function DashboardPage() {
         targetElo: user.targetElo,
       }}
       initialReports={reports}
+      initialTasks={tasks}
+      puzzleStats={puzzleStats}
     />
   );
 }

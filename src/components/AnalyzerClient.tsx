@@ -73,6 +73,8 @@ export function AnalyzerClient({
 
   const [saving, setSaving] = useState(false);
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
+  const [savingTasks, setSavingTasks] = useState(false);
+  const [taskMsg, setTaskMsg] = useState<string | null>(null);
   const [copiedLink, setCopiedLink] = useState(false);
 
   const runAnalysis = useCallback(
@@ -219,6 +221,39 @@ export function AnalyzerClient({
       setSavedMsg("Lỗi kết nối khi lưu báo cáo.");
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function handleAddRoadmapTasks() {
+    if (!metrics || !isAuthenticated) return;
+    setSavingTasks(true);
+    setTaskMsg(null);
+    try {
+      const res = await fetch("/api/tasks", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          tasks: metrics.roadmap.map((card) => ({
+            title: card.title,
+            description: card.desc,
+            drillText: card.drill,
+            category: card.step,
+            eloTierKey: metrics.eloTier.key,
+          })),
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setTaskMsg(json.error || "Không thể thêm nhiệm vụ.");
+      } else if (json.createdCount === 0) {
+        setTaskMsg("Lộ trình này đã có sẵn trong Bảng học tập.");
+      } else {
+        setTaskMsg(`Đã thêm ${json.createdCount} nhiệm vụ vào /dashboard!`);
+      }
+    } catch {
+      setTaskMsg("Lỗi kết nối khi lưu nhiệm vụ.");
+    } finally {
+      setSavingTasks(false);
     }
   }
 
@@ -1108,6 +1143,28 @@ export function AnalyzerClient({
                       Đánh giá Năng lực &amp; Lộ trình Bứt phá Elo
                     </h3>
                   </div>
+                  {isAuthenticated ? (
+                    <div className="flex flex-col items-end gap-1">
+                      <button
+                        type="button"
+                        onClick={handleAddRoadmapTasks}
+                        disabled={savingTasks}
+                        className="btn-chess py-1.5 text-xs"
+                      >
+                        <BookmarkPlus className="h-3.5 w-3.5" />
+                        {savingTasks ? "Đang thêm..." : "Đưa vào Bảng học tập"}
+                      </button>
+                      {taskMsg && (
+                        <span className="text-[11px] font-semibold text-chess-bright">
+                          {taskMsg}
+                        </span>
+                      )}
+                    </div>
+                  ) : (
+                    <Link href="/login" className="btn-ghost py-1.5 text-xs">
+                      Đăng nhập để lưu lộ trình
+                    </Link>
+                  )}
                 </div>
 
                 <div className="mt-4 grid gap-4 md:grid-cols-2">
@@ -1275,6 +1332,8 @@ export function AnalyzerClient({
       {selectedGame && (
         <InteractiveBoardModal
           game={selectedGame}
+          isAuthenticated={isAuthenticated}
+          eloTierKey={metrics?.eloTier.key || "developing"}
           onClose={() => setSelectedGame(null)}
         />
       )}

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
-import { LogOut, User as UserIcon, LayoutDashboard, LogIn, UserPlus } from "lucide-react";
+import { LogOut, User as UserIcon, LayoutDashboard, LogIn, UserPlus, Swords } from "lucide-react";
 
 export interface NavbarUser {
   id: string;
@@ -65,6 +65,18 @@ export function Navbar({ initialUser }: { initialUser: NavbarUser | null }) {
 
           {initialUser ? (
             <>
+              <Link
+                href="/trainer"
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-semibold transition ${
+                  pathname === "/trainer"
+                    ? "bg-chess-green/15 text-chess-bright"
+                    : "text-slate-300 hover:bg-elevated hover:text-white"
+                }`}
+              >
+                <Swords className="h-4 w-4" />
+                <span className="hidden sm:inline">Luyện tập</span>
+              </Link>
+
               <Link
                 href="/dashboard"
                 className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-semibold transition ${

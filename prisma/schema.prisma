@@ -28,6 +28,7 @@ model User {
   linkedAccounts   LinkedAccount[]
   savedAnalyses    AnalysisReport[]
   trainingTasks    TrainingTask[]
+  blunderPuzzles   BlunderPuzzle[]
 
   @@index([chessComUsername])
 }
@@ -105,4 +106,30 @@ model TrainingTask {
   user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, isCompleted])
+}
+
+model BlunderPuzzle {
+  id            String    @id @default(cuid())
+  userId        String
+  platform      String    @default("chesscom")
+  sourceGameUrl String?
+  openingName   String
+  fen           String
+  playedMoveUci String
+  playedMoveSan String
+  bestMoveUci   String
+  bestMoveSan   String
+  cpLoss        Int
+  moveNumber    Int
+  side          String    @default("w")
+  eloTierKey    String    @default("developing")
+  attempts      Int       @default(0)
+  solved        Boolean   @default(false)
+  solvedAt      DateTime?
+  createdAt     DateTime  @default(now())
+
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, fen, playedMoveUci])
+  @@index([userId, solved])
 }
