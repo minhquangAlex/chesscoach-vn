@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ChessCoach VN — Phân tích Lối chơi & Huấn luyện Cờ vua từ Chess.com</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="bg-chess-pattern" aria-hidden="true"></div>
+
+  <!-- Header & Search Bar -->
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">♞</div>
+        <div>
+          <h1 class="brand-title">ChessCoach <span class="accent">VN</span></h1>
+          <p class="brand-subtitle">Phân tích lối chơi & lộ trình nâng cao Elo từ Chess.com</p>
+        </div>
+      </div>
+
+      <form id="searchForm" class="search-form" autocomplete="off">
+        <div class="input-group">
+          <span class="input-icon" aria-hidden="true">♟</span>
+          <input
+            type="text"
+            id="usernameInput"
+            placeholder="Nhập username Chess.com của bạn..."
+            required
+            spellcheck="false"
+          />
+        </div>
+
+        <select id="monthsSelect" class="select-control" title="Khoảng thời gian phân tích">
+          <option value="1">1 tháng gần nhất</option>
+          <option value="3" selected>3 tháng gần nhất</option>
+          <option value="6">6 tháng gần nhất</option>
+          <option value="12">12 tháng gần nhất</option>
+        </select>
+
+        <button type="submit" id="analyzeBtn" class="btn-primary">
+          <span>Phân tích ngay</span>
+        </button>
+      </form>
+    </div>
+
+    <!-- Recent & Sample Usernames -->
+    <div class="container quick-bar">
+      <div id="savedUsersBar" class="quick-chips"></div>
+      <div class="quick-samples">
+        <span class="quick-label">Xem thử mẫu:</span>
+        <button type="button" class="chip sample-chip" data-username="gmlequangliem">GMLeQuangLiem</button>
+        <button type="button" class="chip sample-chip" data-username="hikaru">Hikaru</button>
+        <button type="button" class="chip sample-chip" data-username="gothamchess">GothamChess</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container main-content">
+    <!-- Welcome / Empty State -->
+    <section id="welcomeState" class="welcome-card">
+      <div class="welcome-hero">
+        <div class="welcome-badge">Kết nối trực tiếp dữ liệu công khai Chess.com</div>
+        <h2>Khám phá điểm mạnh, điểm yếu & định hình phong cách cờ vua của bạn</h2>
+        <p>
+          Chỉ cần nhập <strong>tên tài khoản Chess.com</strong> ở thanh tìm kiếm phía trên (không cần mật khẩu hay API key).
+          Hệ thống sẽ tự động tổng hợp lịch sử ván đấu, khai cuộc, quản lý thời gian và xây dựng kế hoạch luyện tập dành riêng cho bạn.
+        </p>
+      </div>
+
+      <div class="feature-preview-grid">
+        <div class="preview-item">
+          <div class="preview-icon">📈</div>
+          <h3>Biểu đồ Elo & Giai đoạn ván cờ</h3>
+          <p>Theo dõi xu hướng Elo ở Rapid, Blitz, Bullet và so sánh hiệu suất ở Khai cuộc, Trung cuộc, Cờ tàn.</p>
+        </div>
+        <div class="preview-item">
+          <div class="preview-icon">🧭</div>
+          <h3>Định hình Phong cách 5 chiều</h3>
+          <p>Đo lường năng lực Khai cuộc, Tấn công, Phòng thủ, Quản lý thời gian và Sự ổn định tâm lý.</p>
+        </div>
+        <div class="preview-item">
+          <div class="preview-icon">📖</div>
+          <h3>Kho Khai cuộc Trắng & Đen</h3>
+          <p>Xác định "vũ khí chủ lực" mang lại nhiều chiến thắng nhất và các khai cuộc đang làm bạn mất điểm.</p>
+        </div>
+        <div class="preview-item">
+          <div class="preview-icon">🎯</div>
+          <h3>Huấn luyện viên & Lộ trình cá nhân</h3>
+          <p>Phát hiện hội chứng "Tilt" (cố gỡ khi thua), áp lực thời gian, khung giờ vàng và gợi ý bài tập cụ thể.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Loading State -->
+    <section id="loadingState" class="status-card hidden" aria-live="polite">
+      <div class="spinner" aria-hidden="true">♚</div>
+      <h3 id="loadingTitle">Đang đồng bộ dữ liệu từ Chess.com...</h3>
+      <p id="loadingText" class="muted">Đang tải hồ sơ kỳ thủ...</p>
+      <div class="progress-track">
+        <div id="loadingBarFill" class="progress-fill" style="width: 10%"></div>
+      </div>
+    </section>
+
+    <!-- Error State -->
+    <section id="errorState" class="status-card error-card hidden" role="alert">
+      <div class="error-icon">⚠️</div>
+      <h3>Không thể tải dữ liệu</h3>
+      <p id="errorMessage">Không tìm thấy tài khoản Chess.com này. Vui lòng kiểm tra lại chính tả username.</p>
+    </section>
+
+    <!-- Main Dashboard -->
+    <div id="dashboardContent" class="dashboard hidden">
+      <!-- Player Profile & Mode Ratings -->
+      <section class="profile-section card">
+        <div class="profile-header">
+          <div class="profile-identity">
+            <img id="playerAvatar" class="player-avatar" src="" alt="Avatar kỳ thủ" />
+            <div>
+              <div class="player-name-row">
+                <span id="playerTitle" class="title-badge hidden"></span>
+                <h2 id="playerName">Kỳ thủ</h2>
+                <a id="playerUsernameLink" href="#" target="_blank" rel="noopener noreferrer" class="external-link">
+                  @username ↗
+                </a>
+              </div>
+              <p id="playerMeta" class="muted"></p>
+            </div>
+          </div>
+
+          <div id="ratingCardsGrid" class="rating-pills-grid"></div>
+        </div>
+
+        <!-- Filter Bar -->
+        <div class="filter-bar">
+          <div class="filter-left">
+            <span class="filter-label">Lọc thể thức:</span>
+            <div id="timeClassTabs" class="tabs-group">
+              <button type="button" class="tab-btn active" data-tc="all">Tất cả</button>
+              <button type="button" class="tab-btn" data-tc="rapid">Rapid (Cờ nhanh)</button>
+              <button type="button" class="tab-btn" data-tc="blitz">Blitz (Cờ chớp)</button>
+              <button type="button" class="tab-btn" data-tc="bullet">Bullet (Siêu chớp)</button>
+              <button type="button" class="tab-btn" data-tc="daily">Daily (Cờ hàng ngày)</button>
+            </div>
+          </div>
+
+          <label class="toggle-control">
+            <input type="checkbox" id="ratedOnlyToggle" checked />
+            <span>Chỉ tính ván xếp hạng (Rated)</span>
+          </label>
+        </div>
+      </section>
+
+      <!-- Empty Filter Notice -->
+      <section id="emptyFilterNotice" class="status-card hidden">
+        <h3>Không có ván cờ nào phù hợp bộ lọc hiện tại</h3>
+        <p class="muted">Hãy chọn thể thức khác (ví dụ "Tất cả") hoặc tăng khoảng thời gian phân tích lên 6 – 12 tháng.</p>
+      </section>
+
+      <div id="analyticsBody" class="analytics-body">
+        <!-- KPI Row -->
+        <section class="kpi-grid">
+          <div class="card kpi-card">
+            <span class="kpi-label">Số ván đã phân tích</span>
+            <div id="kpiTotalGames" class="kpi-value">0</div>
+            <div id="kpiTotalSub" class="kpi-sub muted">Trong khoảng thời gian đã chọn</div>
+          </div>
+
+          <div class="card kpi-card">
+            <span class="kpi-label">Tỷ lệ Thắng / Hòa / Thua</span>
+            <div id="kpiWinRate" class="kpi-value text-win">0%</div>
+            <div id="kpiWDLBar" class="stacked-bar"></div>
+            <div id="kpiWDLText" class="kpi-sub muted">0T - 0H - 0B</div>
+          </div>
+
+          <div class="card kpi-card">
+            <span class="kpi-label">Hiệu suất theo Màu quân</span>
+            <div id="kpiColorSplit" class="kpi-value">—</div>
+            <div id="kpiColorSub" class="kpi-sub muted">So sánh tỷ lệ thắng Trắng vs Đen</div>
+          </div>
+
+          <div class="card kpi-card">
+            <span class="kpi-label">Độ chính xác TB (Accuracy)</span>
+            <div id="kpiAccuracy" class="kpi-value">—</div>
+            <div id="kpiAccuracySub" class="kpi-sub muted">Từ các ván có Game Review</div>
+          </div>
+        </section>
+
+        <!-- Row 2: Playstyle Radar + Elo Chart -->
+        <section class="two-col-grid">
+          <!-- Playstyle Radar Card -->
+          <div class="card playstyle-card">
+            <div class="card-header">
+              <div>
+                <span id="archetypeBadge" class="pill-badge">Hồ sơ lối chơi</span>
+                <h3 id="archetypeTitle" class="card-title">Đang phân tích...</h3>
+              </div>
+            </div>
+            <p id="archetypeDesc" class="archetype-desc muted"></p>
+
+            <div class="radar-layout">
+              <div id="radarChartContainer" class="radar-box"></div>
+              <div id="styleMetricsList" class="style-metrics-list"></div>
+            </div>
+          </div>
+
+          <!-- Rating Progression & Phase Card -->
+          <div class="card chart-card">
+            <div class="card-header">
+              <div>
+                <span class="section-eyebrow">Xu hướng phong độ</span>
+                <h3 class="card-title">Biểu đồ Tiến bộ Elo</h3>
+              </div>
+              <div class="chart-badges">
+                <span id="chartTimeClassBadge" class="pill-badge subtle">Rapid</span>
+                <span id="ratingDeltaBadge" class="pill-badge">+0 Elo</span>
+              </div>
+            </div>
+
+            <div class="elo-chart-wrapper">
+              <div id="eloChartContainer" class="elo-svg-box"></div>
+              <div id="eloChartTooltip" class="chart-tooltip hidden"></div>
+            </div>
+
+            <div class="phase-divider"></div>
+            <div class="phase-header-row">
+              <h4>Hiệu suất theo Giai đoạn Ván cờ (Số nước đi)</h4>
+            </div>
+            <div id="phaseCardsContainer" class="phase-grid"></div>
+            <div id="phaseInsightBox" class="insight-callout"></div>
+          </div>
+        </section>
+
+        <!-- Row 3: Opening Repertoire (White & Black) -->
+        <section class="card">
+          <div class="card-header">
+            <div>
+              <span class="section-eyebrow">Kho vũ khí khai cuộc</span>
+              <h3 class="card-title">Phân tích Khai cuộc Chuyên sâu</h3>
+            </div>
+            <p class="muted small-note">Xếp hạng các khai cuộc bạn sử dụng nhiều nhất kèm tỷ lệ thắng thực tế</p>
+          </div>
+
+          <div class="two-col-grid openings-grid">
+            <div class="opening-column">
+              <div class="color-heading">
+                <span class="piece-dot white-dot"></span>
+                <h4>Khi cầm Quân Trắng</h4>
+              </div>
+              <div id="whiteOpeningsList" class="openings-list"></div>
+            </div>
+
+            <div class="opening-column">
+              <div class="color-heading">
+                <span class="piece-dot black-dot"></span>
+                <h4>Khi cầm Quân Đen</h4>
+              </div>
+              <div id="blackOpeningsList" class="openings-list"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Row 4: Loss/Win Breakdown & Psychology / Time Habits -->
+        <section class="two-col-grid">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <span class="section-eyebrow">Giải phẫu kết quả</span>
+                <h3 class="card-title">Nguyên nhân Thua & Cách bạn Chiến thắng</h3>
+              </div>
+            </div>
+
+            <div class="termination-split">
+              <div>
+                <h4 class="sub-heading text-loss">Lý do bạn thua ván cờ</h4>
+                <div id="lossReasonsList" class="reason-bars"></div>
+              </div>
+              <div>
+                <h4 class="sub-heading text-win">Cách bạn hạ gục đối thủ</h4>
+                <div id="winReasonsList" class="reason-bars"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <span class="section-eyebrow">Tâm lý & Nhịp sinh học</span>
+                <h3 class="card-title">Thói quen Thi đấu, Áp lực giờ & Hội chứng "Tilt"</h3>
+              </div>
+            </div>
+
+            <div id="psychologyInsights" class="psych-cards"></div>
+
+            <h4 class="sub-heading" style="margin-top: 1.1rem;">Tỷ lệ thắng theo Khung giờ trong ngày</h4>
+            <div id="timeOfDayGrid" class="tod-grid"></div>
+          </div>
+        </section>
+
+        <!-- Row 5: Personalized Coach — Strengths, Weaknesses & Actionable Training Plan -->
+        <section class="card coach-section">
+          <div class="card-header">
+            <div>
+              <span class="section-eyebrow accent-text">Huấn luyện viên Cờ vua Cá nhân</span>
+              <h3 class="card-title">Đánh giá Năng lực & Lộ trình Luyện tập Đề xuất</h3>
+            </div>
+          </div>
+
+          <div class="two-col-grid sw-grid">
+            <div class="sw-box strength-box">
+              <h4>✅ Điểm mạnh nổi bật cần phát huy</h4>
+              <ul id="strengthsList" class="coach-list"></ul>
+            </div>
+
+            <div class="sw-box weakness-box">
+              <h4>⚠️ Điểm nghẽn đang kìm hãm Elo của bạn</h4>
+              <ul id="weaknessesList" class="coach-list"></ul>
+            </div>
+          </div>
+
+          <div class="roadmap-header">
+            <h4>🎯 Kế hoạch hành động để bứt phá Elo</h4>
+            <span id="roadmapBracketTag" class="pill-badge">Thiết kế theo dữ liệu thực tế</span>
+          </div>
+          <div id="trainingRoadmapGrid" class="roadmap-grid"></div>
+        </section>
+
+        <!-- Row 6: Recent Games Table with Direct Chess.com Analysis Links -->
+        <section class="card">
+          <div class="card-header">
+            <div>
+              <span class="section-eyebrow">Nhật ký thực chiến</span>
+              <h3 class="card-title">Các ván đấu tiêu biểu & gần đây</h3>
+            </div>
+            <div class="table-filters">
+              <select id="recentGamesFilter" class="select-control compact">
+                <option value="all">Tất cả kết quả</option>
+                <option value="loss">Các ván Thua (cần rút kinh nghiệm)</option>
+                <option value="win">Các ván Thắng</option>
+                <option value="timeout">Các ván Hết giờ</option>
+                <option value="short_loss">Thua nhanh (&lt; 22 nước)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="table-responsive">
+            <table class="games-table">
+              <thead>
+                <tr>
+                  <th>Ngày</th>
+                  <th>Thể thức</th>
+                  <th>Màu quân</th>
+                  <th>Đối thủ</th>
+                  <th>Khai cuộc</th>
+                  <th>Số nước</th>
+                  <th>Kết quả</th>
+                  <th>Xem lại</th>
+                </tr>
+              </thead>
+              <tbody id="recentGamesBody"></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <footer class="footer container">
+    <p>
+      ChessCoach VN — Sử dụng dữ liệu từ <strong>Chess.com Public Data API</strong>.
+      Mọi xử lý và phân tích diễn ra trực tiếp ngay trên trình duyệt của bạn.
+    </p>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>
