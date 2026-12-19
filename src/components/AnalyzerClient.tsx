@@ -369,7 +369,7 @@ export function AnalyzerClient({
             <h1 className="text-2xl font-extrabold leading-tight sm:text-3xl">
               Khám phá điểm mạnh, điểm yếu &amp; lộ trình bứt phá Elo từ Chess.com
             </h1>
-            <p className="mt-3 text-sm text-slate-300 sm:text-base">
+            <p className="mt-3 text-sm text-slate-200 sm:text-base">
               Hệ thống tự động điều chỉnh{" "}
               <strong className="text-white">
                 trọng số chấm điểm, ngưỡng cảnh báo và giáo án luyện tập

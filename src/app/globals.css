@@ -22,18 +22,20 @@ body {
   background-position: 0 0, 0 32px, 32px -32px, -32px 0;
 }
 
-.card-surface {
-  @apply bg-surface border border-slate-400/15 rounded-2xl shadow-card;
-}
+@layer components {
+  .card-surface {
+    @apply bg-surface border border-slate-400/15 rounded-2xl shadow-card;
+  }
 
-.input-dark {
-  @apply w-full rounded-lg border border-slate-400/20 bg-base px-3.5 py-2.5 text-sm text-slate-100 placeholder:text-slate-500 outline-none transition focus:border-chess-green focus:ring-2 focus:ring-chess-green/20;
-}
+  .input-dark {
+    @apply w-full rounded-lg border border-slate-400/20 bg-base px-3.5 py-2.5 text-sm text-slate-100 placeholder:text-slate-400 outline-none transition focus:border-chess-green focus:ring-2 focus:ring-chess-green/20;
+  }
 
-.btn-chess {
-  @apply inline-flex items-center justify-center gap-2 rounded-lg bg-gradient-to-br from-chess-bright to-chess-green px-4 py-2.5 text-sm font-bold text-[#0b1106] transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-60;
-}
+  .btn-chess {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg bg-gradient-to-br from-chess-bright to-chess-green px-4 py-2.5 text-sm font-bold text-[#0b1106] transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-60;
+  }
 
-.btn-ghost {
-  @apply inline-flex items-center justify-center gap-2 rounded-lg border border-slate-400/20 bg-elevated px-3.5 py-2 text-sm font-semibold text-slate-200 transition hover:border-chess-green/60 hover:text-white;
+  .btn-ghost {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg border border-slate-400/20 bg-elevated px-3.5 py-2 text-sm font-semibold text-slate-200 transition hover:border-chess-green/60 hover:text-white;
+  }
 }
